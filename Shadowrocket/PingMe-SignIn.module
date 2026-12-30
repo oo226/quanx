@@ -1,5 +1,5 @@
 #!name=PingMe 自动签到
-#!desc=每天从 00:30 到 22:30，每两小时检查一次。当天签到成功后跳过后续请求。
+#!desc=每逢偶数小时的 30 分检查签到资格、视频任务状态和余额。当天签到成功后跳过。
 
 [Script]
-PingMe-SignIn = type=cron,cronexp="30 */2 * * *",script-path=https://raw.githubusercontent.com/oo226/quanx/940790321a7cfc5d3a735847af9a969be42ab314/Shadowrocket/PingMe.js,timeout=30,enable=true
+PingMe-SignIn = type=cron,cronexp="30 */2 * * *",script-path=https://raw.githubusercontent.com/oo226/quanx/0762c238d408aeb1be0bd7ab1c43084c99f41e12/Shadowrocket/PingMe.js,timeout=55,enable=true

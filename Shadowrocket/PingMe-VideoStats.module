@@ -1,0 +1,8 @@
+#!name=PingMe 视频奖励统计
+#!desc=仅统计在 App 内观看后收到的有效奖励回执。需要 HTTPS 解密，按设备日期汇总。
+
+[Script]
+PingMe-VideoStats = type=http-response,pattern=^https://api\.pingmeapp\.net/app/videoBonus(?:\?|$),requires-body=true,max-size=65536,timeout=5,script-path=https://raw.githubusercontent.com/oo226/quanx/0762c238d408aeb1be0bd7ab1c43084c99f41e12/Shadowrocket/PingMe-VideoStats.js,enable=true
+
+[MITM]
+hostname = %APPEND% api.pingmeapp.net
