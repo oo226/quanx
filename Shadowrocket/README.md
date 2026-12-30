@@ -17,6 +17,15 @@
 
 在「配置 → 测试规则」分别输入 `owner-api.vn.cloud.tesla.cn`、`auth.tesla.com`、`chatgpt.com` 和 `ad.doubleclick.net`，预期为 DIRECT、DIRECT、AI 和广告过滤。已有模块可能覆盖主配置。域名规则无法识别整个 App 使用的所有第三方服务。
 
+## PingMe 自动签到（可选）
+
+复制 [PingMe-SignIn.module](https://raw.githubusercontent.com/oo226/quanx/main/Shadowrocket/PingMe-SignIn.module) 的链接，在小火箭「配置 → 模块 → 右上角 ＋」中下载并启用。使用已有配置即可，不需要替换主配置或开启 HTTPS 解密。
+
+- 模块运行 [PingMe.js](./PingMe.js)，沿用本仓库原签到脚本的本地参数格式。需要当前设备的小火箭里已存有本人有效的签到参数。模块不会获取登录信息，也不会从 Egern 或 Surge 自动迁移数据。提示缺少参数时没有发出签到请求。不要将账号数据写入公开仓库或发到聊天中。
+- 按设备本地时间每天 08:30 执行，20:30 再检查一次。若当天已有成功记录，后一次会静默跳过。按单账号设计，日期记录保存在本机。请确保小火箭在计划时间运行。
+- 仅执行签到。只有 HTTP 成功且接口返回成功码才会记录成功。网络或业务失败时显示错误，不显示原始请求、账号或响应内容。
+- 模块引用固定版本的脚本。原来的 Egern、Surge 配置保持不变，请避免让多个客户端同时执行同一账号的任务。若曾装过旧提醒版，请在设备上停用它。
+
 ## 规则来源
 
 分组思路参考 [Johnshall 懒人配置](https://github.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever) 和 [LOWERTOP 使用说明](https://github.com/LOWERTOP/Shadowrocket)。分流列表来自 [SynlenceRule](https://github.com/SynlenceLab/SynlenceRule)。广告域名来自 [AdvertisingLite](https://github.com/blackmatrix7/ios_rule_script/tree/master/rule/Shadowrocket/AdvertisingLite)，特斯拉域名参考 [Tesla 列表](https://github.com/blackmatrix7/ios_rule_script/tree/master/rule/Shadowrocket/Tesla) 并补充 `tesla.cn`。远程规则内容由各上游维护。更新规则可在小火箭中重新编译配置。

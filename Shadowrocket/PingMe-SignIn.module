@@ -1,0 +1,5 @@
+#!name=PingMe 自动签到
+#!desc=每天 08:30 签到，20:30 补签。使用本机已有的签到参数，无视频任务。
+
+[Script]
+PingMe-SignIn = type=cron,cronexp="30 8,20 * * *",script-path=https://raw.githubusercontent.com/oo226/quanx/940790321a7cfc5d3a735847af9a969be42ab314/Shadowrocket/PingMe.js,timeout=30,enable=true
