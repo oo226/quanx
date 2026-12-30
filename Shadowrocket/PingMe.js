@@ -1,11 +1,12 @@
 /*
 PingMe · Shadowrocket 定时签到
-@Author：怎么肥事 https://raw.githubusercontent.com/ZenmoFeiShi/Qx/refs/heads/main/PingMe.js
+@Author：怎么肥事 https://github.com/ZenmoFeiShi/Qx
 @modify 奶思做了修改，理论支持 Qx,Loon,Surge,Egern,ShadowRocket,青龙
 @date 2026-04-17 14:00:00
 
 移植自本仓库 .github/workflows/PingMe.js @ 01717690dc55
-保留原脚本的本地数据格式和请求构造逻辑。只运行签到。
+参考作者的 QX 1.0.1 功能，适配签到资格、视频任务状态和余额对账。
+只向原服务查询状态和提交签到，保留原脚本的本地数据格式和请求构造逻辑。
 需在当前小火箭环境中已有本人有效的签到参数。无需 HTTPS 解密。
 */
 (function () {
@@ -34,36 +35,107 @@ const SECRET = '0fOiukQq7jXZV2GRi9LGlO';
         return value !== null && typeof value === 'object' && !Array.isArray(value);
     }
 
-    function onResult(error, response, data) {
-        if (finished) return;
-        if (error || !response) return finish('签到请求未完成', '请检查网络连接。');
-        const status = String(response.statusCode || response.status || '');
-        if (!/^(?:HTTP\/\S+\s+)?2\d\d(?:\s|$)/i.test(status)) {
-            return finish('签到请求失败', '请在 PingMe 内确认账号状态。');
-        }
-        let reply;
-        try {
-            reply = JSON.parse(typeof data === 'string' ? data : response.body);
-        } catch (_) {
-            return finish('无法确认签到结果', '未收到有效的 JSON 响应。');
-        }
-        if (!isRecord(reply) || (reply.retcode !== 0 && reply.retcode !== '0')) {
-            const code = isRecord(reply) ? String(reply.retcode) : '';
-            return finish('未确认签到成功', /^-?\d{1,8}$/.test(code) ? '服务返回码 ' + code : '请以 App 内结果为准。');
-        }
-        let saved = false;
-        try {
-            saved = $persistentStore.write(day, successKey) !== false;
-        } catch (_) {}
-        return finish('签到成功', saved ? '今天不再重复提交。' : '未能保存日期，后续任务可能再次执行。');
-    }
-
+    // 仅允许读取任务状态和提交日签。不在后台领取视频奖励。
     function fetchApi(path, capture) {
+        if (path !== 'queryBalanceAndBonus' && path !== 'checkIn') {
+            throw new Error('未知任务');
+        }
         const headers = buildHeaders(capture);
         const options = {url: buildUrl(path, capture), headers: headers};
-        options.timeout = 20;
+        options.timeout = 12;
         options['auto-redirect'] = false;
-        $httpClient.get(options, onResult);
+        return new Promise(function (resolve) {
+            function fail(message) { resolve({ok: false, message: message}); }
+            try {
+                $httpClient.get(options, function (error, response, data) {
+                    if (error || !response) return fail('网络连接失败');
+                    const status = String(response.statusCode || response.status || '');
+                    if (!/^(?:HTTP\/\S+\s+)?2\d\d(?:\s|$)/i.test(status)) return fail('服务请求失败');
+                    try {
+                        const body = data == null ? response.body : data;
+                        const reply = typeof body === 'string' ? JSON.parse(body) : body;
+                        if (!isRecord(reply)) return fail('返回内容无效');
+                        if (reply.retcode !== 0 && reply.retcode !== '0') {
+                            const code = String(reply.retcode);
+                            return fail(/^-?\d{1,8}$/.test(code) ? '服务返回码 ' + code : '未确认成功');
+                        }
+                        resolve({ok: true, result: isRecord(reply.result) ? reply.result : {}});
+                    } catch (_) { fail('未能解析服务响应'); }
+                });
+            } catch (_) { fail('请求未完成'); }
+        });
+    }
+
+    function coins(value) {
+        if (typeof value === 'string' && !/^\d+(?:\.\d+)?$/.test(value)) return null;
+        if (typeof value !== 'string' && typeof value !== 'number') return null;
+        const n = Number(value);
+        return Number.isFinite(n) && n >= 0 && n < 1e10 ? n : null;
+    }
+
+    function amount(n) { return String(Number(n.toFixed(6))); }
+    function flag(value) {
+        if (value === true || value === 1 || value === '1' || value === 'true') return true;
+        if (value === false || value === 0 || value === '0' || value === 'false') return false;
+        return null;
+    }
+
+    function videoStatus(info) {
+        const ready = flag(info.isallowvideobonus);
+        if (ready === false) return '视频任务暂不可用';
+        if (ready !== true) return '视频任务状态未知';
+        const reward = coins(info.videobonus);
+        return '视频任务可用' + (reward === null ? '' : '，每次 ' + amount(reward) + ' Coins');
+    }
+
+    function summary(before, after) {
+        const lines = [];
+        const b = coins(before.balance);
+        const a = after ? coins(after.balance) : null;
+        if (a !== null && b !== null) {
+            const d = Number((a - b).toFixed(6));
+            lines.push('余额 ' + amount(b) + ' → ' + amount(a) + ' Coins（' + (d > 0 ? '+' : '') + amount(d) + '）');
+        } else if (a !== null) {
+            lines.push('最新余额 ' + amount(a) + ' Coins');
+        } else if (b !== null) {
+            lines.push('查询时余额 ' + amount(b) + ' Coins');
+        }
+        const task = after && flag(after.isallowvideobonus) !== null ? after : before;
+        lines.push(videoStatus(task));
+        return lines;
+    }
+
+    async function run(capture) {
+        const state = await fetchApi('queryBalanceAndBonus', capture);
+        if (!state.ok) return finish('未能查询任务', state.message + '，本轮未提交签到。');
+        const before = state.result;
+        const allowed = flag(before.isallowcheckin);
+        if (allowed === false) {
+            // 暂不可签和今天已签都可能是 false，不把它当成一次成功。
+            const key = 'oo226.pingme.sr.heldDay';
+            if ($persistentStore.read(key) === day) return finish();
+            try { $persistentStore.write(day, key); } catch (_) {}
+            return finish('当前不可签到', summary(before, null).join('\n'));
+        }
+        // 旧版响应可能不带授权标志。仅在有有效余额或明确可签时继续。
+        if (allowed !== true && (before.isallowcheckin !== undefined || coins(before.balance) === null)) {
+            return finish('无法确认任务状态', '本轮未提交签到。');
+        }
+        const signed = await fetchApi('checkIn', capture);
+        if (!signed.ok) {
+            return finish('未确认签到成功', [signed.message].concat(summary(before, null)).join('\n'));
+        }
+        // 成功记录先于余额复查，以免复查超时触发重复签到。
+        let saved = false;
+        try { saved = $persistentStore.write(day, successKey) !== false; } catch (_) {}
+        let check;
+        try { check = await fetchApi('queryBalanceAndBonus', capture); } catch (_) {}
+        const lines = summary(before, check && check.ok ? check.result : null);
+        const credit = [signed.result.bonus, signed.result.checkinbonus].map(coins).find(n => n !== null);
+        if (credit !== undefined) lines.unshift('本次签到奖励 ' + amount(credit) + ' Coins');
+        if (!check || !check.ok || coins(check.result.balance) === null) lines.push('最新余额暂未确认');
+        if (!saved) lines.push('未能保存签到日期');
+        finish('签到成功', lines.join('\n'));
     }
 
     function startTasks() {
@@ -80,7 +152,9 @@ const SECRET = '0fOiukQq7jXZV2GRi9LGlO';
             !Object.keys(capture.paramsRaw).length || !isRecord(capture.headers)) {
             return finish('本地数据不完整', '未发起请求。');
         }
-        return fetchApi('checkIn', capture);
+        run(capture).catch(function () {
+            finish('未完成', '未能确认本次结果，请查看 App。');
+        });
     }
 
     try {
