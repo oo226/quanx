@@ -1,0 +1,9 @@
+#!name=PingMe 签到提醒与结果记录
+#!desc=每天 08:30 提醒。可选记录手动签到成功日期，不代签，不保存账号信息。
+
+[Script]
+PingMe-Reminder = type=cron,cronexp="30 8 * * *",timeout=5,script-path=https://raw.githubusercontent.com/oo226/quanx/c4784276cc0d9377af8bc3eb28fb78e228746c8b/Shadowrocket/pingme-reminder.js
+PingMe-Result = type=http-response,pattern=^https://api\.pingmeapp\.net/app/checkIn(?:\?|$),requires-body=true,max-size=65536,timeout=5,script-path=https://raw.githubusercontent.com/oo226/quanx/c4784276cc0d9377af8bc3eb28fb78e228746c8b/Shadowrocket/pingme-result.js
+
+[MITM]
+hostname = %APPEND% api.pingmeapp.net
